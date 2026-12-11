@@ -1132,12 +1132,20 @@ TRACKMENOT.TMNSearch = function() {
      * to browser.storage.local. Called after every relevant change so a
      * browser restart resumes exactly where it left off.
      */
-    function saveOptions() {
+    function saveOptions(callback) {
         cout("Save option: " + JSON.stringify(tmn_options));
 
-        api.storage.local.set({"options_tmn": tmn_options});
-        api.storage.local.set({"engines_tmn": tmn_engines});
-        api.storage.local.set({"gen_queries": TMNQueries});
+        var values = {
+            "options_tmn": tmn_options,
+            "engines_tmn": tmn_engines,
+            "gen_queries": TMNQueries
+        };
+
+        if (callback) {
+            api.storage.local.set(values, callback);
+        } else {
+            api.storage.local.set(values);
+        }
     }
 
     /**
@@ -1168,6 +1176,39 @@ TRACKMENOT.TMNSearch = function() {
     }
 
     /**
+     * Normalizes persisted activity logs to an array.
+     * Supports legacy JSON-encoded arrays and falls back to an
+     * empty array for missing or invalid values.
+     */
+    function normalizeLogs(raw) {
+        if (Array.isArray(raw)) return raw;
+
+        if (typeof raw === 'string') {
+            try {
+                var parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) return parsed;
+            } catch (ex) {
+                // Invalid or empty legacy string.
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Clears both the in-memory and persisted activity logs.
+     */
+    function clearLogs(callback) {
+        tmnLogs = [];
+
+        if (callback) {
+            api.storage.local.set({"logs_tmn": []}, callback);
+        } else {
+            api.storage.local.set({"logs_tmn": []});
+        }
+    }
+
+    /**
      * Appends an entry to the activity log (newest first), stamps it with
      * the current time and mirrors the log to storage so the options page
      * can display it. Duplicate consecutive query ids are suppressed;
@@ -1185,11 +1226,16 @@ TRACKMENOT.TMNSearch = function() {
                 entry.date = formatNum(now.getHours()) + ":" + formatNum(now.getMinutes()) + ":" + formatNum(now.getSeconds()) +
                              '   ' + (now.getMonth() + 1) + '/' + now.getDate() + '/' + now.getFullYear();
             }
+
+            if (!Array.isArray(tmnLogs)) {
+                tmnLogs = normalizeLogs(tmnLogs);
+            }
+
+            tmnLogs.unshift(entry);
+            api.storage.local.set({"logs_tmn": tmnLogs});
         } catch (ex) {
             cout("[ERROR] " + ex + " / " + ex.message + "\nlogging msg");
         }
-        tmnLogs.unshift(entry);
-        api.storage.local.set({"logs_tmn": tmnLogs});
     }
 
     /**
@@ -1220,7 +1266,7 @@ TRACKMENOT.TMNSearch = function() {
         monitorBurst();
         api.windows.onRemoved.addListener(function() {
             if (!tmn_options.saveLogs)
-                api.storage.local.set({"logs_tmn": ""});
+                clearLogs();
         });
     }
 
@@ -1506,9 +1552,10 @@ TRACKMENOT.TMNSearch = function() {
 
         /** storage.onChanged hook; delegates to updateOptions/setEngines. */
         _logStorageChange: function (items) {
-            if ('options_tmn' in items)
+            // Ignore removed keys; _resetSettings restores defaults.
+            if ('options_tmn' in items && items.options_tmn.newValue !== undefined)
                 updateOptions(items.options_tmn.newValue);
-            if ('engines_tmn' in items)
+            if ('engines_tmn' in items && items.engines_tmn.newValue !== undefined)
                 setEngines(items.engines_tmn.newValue);
         },
 
@@ -1572,15 +1619,8 @@ TRACKMENOT.TMNSearch = function() {
                 })
             }
 
-            // Restore the activity log (FIX: original code called
-            // items(["logs_tmn"]) – invoking `items` as a function –
-            // which always threw and forced a log reset).
-            try {
-                tmnLogs = items["logs_tmn"];
-            } catch (ex) {
-                tmnLogs = [];
-                cout("can not restore logs")
-            }
+            // Restore the activity log, normalizing missing or legacy values.
+            tmnLogs = normalizeLogs(items["logs_tmn"]);
             saveOptions();
             startTMN();
 
@@ -1601,23 +1641,26 @@ TRACKMENOT.TMNSearch = function() {
             getStorage(keys, callback);
          },
 
+        /** Clears the activity log from the options page. */
+        _clearLogs: function () {
+            clearLogs();
+        },
+
         /** "Restore defaults" action from the options page: resets
          *  engines, options and query pools and persists the result. */
-        _resetSettings: function () {
+        _resetSettings: function (callback) {
             setDefaultEngines();
             setDefaultOptions();
             initQueries();
 
-            // (Same FIX as in _restoreTMN: index access instead of a
-            // bogus function call on the items object.)
-            try {
-                tmnLogs = items["logs_tmn"];
-            } catch (ex) {
-                tmnLogs = [];
-                cout("can not restore logs")
-            }
-            saveOptions();
+            clearLogs(function () {
+                if (api.runtime.lastError) {
+                    cout("[ERROR] " + api.runtime.lastError.message);
+                    return;
+                }
 
+                saveOptions(callback);
+            });
         },
 
         /** tabs.onRemoved hook: if the user closed the TMN background tab,

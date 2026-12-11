@@ -25,7 +25,6 @@ function loadHandlers() {
     
     $("#clear-options").unbind().click(function() {
          clearOptions();
-         updateEngineList();
     });
 
     $("#trackmenot-opt-help").unbind().click(function() {
@@ -70,8 +69,8 @@ function loadHandlers() {
     });
 
     $("#clear-log").unbind().click(function() {
-        // normalize to an empty array so TMNShowLog always sees an array
-        api.storage.local.set({"logs_tmn": []});
+        var tmn = api.extension.getBackgroundPage().TRACKMENOT.TMNSearch;
+        tmn._clearLogs();
     });
 
 
@@ -118,9 +117,22 @@ function loadHandlers() {
     
     function clearOptions() {
         var tmn = api.extension.getBackgroundPage().TRACKMENOT.TMNSearch;
-        api.storage.local.clear();
-        tmn._resetSettings();
-        getStorage(["engines_tmn","options_tmn"],TMNLoadOptionWindow );
+
+        api.storage.local.clear(function () {
+            if (api.runtime.lastError) {
+                console.error(api.runtime.lastError.message);
+                return;
+            }
+
+            tmn._resetSettings(function () {
+                if (api.runtime.lastError) {
+                    console.error(api.runtime.lastError.message);
+                    return;
+                }
+
+                getStorage(["engines_tmn", "options_tmn"], TMNLoadOptionWindow);
+            });
+        });
     }
 
       function addEngine(param) {
@@ -268,7 +280,7 @@ function TMNShowEngines(item) {
 }
 function TMNShowQueries(tmn_queries) {
 
-var htmlStr =  '<div id="quarryarray" style="height:1000px;overflow:auto;'><table witdh=500 cellspacing=3 bgcolor=white  frame=border>';
+var htmlStr = '<div id="quarryarray" style="height:1000px;overflow:auto;"><table width=500 cellspacing=3 bgcolor=white frame=border>';
     if ( tmn_queries.dhs ) {
         htmlStr += '<tr style="color:Black"  bgcolor=#D6E0E0 align=center>';
         htmlStr += '<td > DHS Monitored <td>';
