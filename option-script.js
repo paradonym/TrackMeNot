@@ -268,7 +268,7 @@ function TMNShowEngines(item) {
 }
 function TMNShowQueries(tmn_queries) {
 
-var htmlStr =  '<div id="quarryarray" style="height:1000px;overflow:auto;'><table witdh=500 cellspacing=3 bgcolor=white  frame=border>';
+var htmlStr = '<div id="quarryarray" style="height:1000px;overflow:auto;"><table width=500 cellspacing=3 bgcolor=white frame=border>';
     if ( tmn_queries.dhs ) {
         htmlStr += '<tr style="color:Black"  bgcolor=#D6E0E0 align=center>';
         htmlStr += '<td > DHS Monitored <td>';
